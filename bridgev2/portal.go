@@ -5409,7 +5409,10 @@ func (portal *Portal) updateUserLocalInfo(ctx context.Context, info *UserLocalPo
 		known := !prev.MutedUntil.IsZero()
 		if !known || !normalizeMutedUntil(prev.MutedUntil).Equal(mutedUntil) || didJustCreate {
 			var err error
-			if (didJustCreate && mutedUntil.After(time.Now())) || (!didJustCreate && known && !portal.Bridge.Config.MuteOnlyOnCreate) {
+			// A mute that wasn't known yet is applied too: the remote network may only send it after the room is
+			// created, e.g. WhatsApp's app state arriving after the history sync that created the rooms.
+			if (didJustCreate && mutedUntil.After(time.Now())) ||
+				(!didJustCreate && (known || mutedUntil.After(time.Now())) && !portal.Bridge.Config.MuteOnlyOnCreate) {
 				err = dp.MuteRoom(ctx, portal.MXID, *info.MutedUntil)
 			}
 			if err != nil {
@@ -5427,7 +5430,9 @@ func (portal *Portal) updateUserLocalInfo(ctx context.Context, info *UserLocalPo
 		(*info.Tag == "" || slices.Contains(portal.Bridge.Config.OnlyBridgeTags, *info.Tag)) &&
 		(prev.Tag == nil || *prev.Tag != *info.Tag || didJustCreate) {
 		var err error
-		if (didJustCreate && *info.Tag != "") || (!didJustCreate && prev.Tag != nil && !portal.Bridge.Config.TagOnlyOnCreate) {
+		// Likewise, a tag that wasn't known yet is applied when it sets one.
+		if (didJustCreate && *info.Tag != "") ||
+			(!didJustCreate && (prev.Tag != nil || *info.Tag != "") && !portal.Bridge.Config.TagOnlyOnCreate) {
 			err = dp.TagRoom(ctx, portal.MXID, *info.Tag, *info.Tag != "")
 		}
 		if err != nil {
